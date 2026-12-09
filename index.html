@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FollowUp 5.0</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#080b0a;--panel:#111715;--green:#31d58a;--muted:#91a39a;--line:#26332d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#f1f7f3;font-family:Arial,sans-serif}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;border:0;border-radius:9px;padding:11px 15px;background:var(--green);color:#06140d;font-weight:bold}
+.secondary{background:#26332d;color:white}
+.danger{background:#482323;color:#ffaaaa}
+input,select,textarea{width:100%;padding:12px;background:#0b100e;color:white;border:1px solid var(--line);border-radius:9px}
+label{display:block;color:var(--muted);font-size:12px;margin-bottom:7px}
+.auth{max-width:420px;margin:9vh auto;padding:28px;background:var(--panel);border:1px solid var(--line);border-radius:18px}
+.logo{font-size:28px;font-weight:900}.logo span{color:var(--green)}
+.sub,.message{color:var(--muted);font-size:13px;line-height:1.5}
+.auth form{display:grid;gap:14px;margin-top:25px}
+#app{display:none}
+header{height:70px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 5%;position:sticky;top:0;background:#080b0a;z-index:5}
+.wrap{max-width:1200px;margin:auto;padding:30px 20px}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;margin-bottom:25px}
+h1{font-size:28px;margin:0 0 5px}h2{font-size:17px;margin:0 0 17px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.stat-label{color:var(--muted);font-size:12px}.stat-value{font-size:25px;font-weight:800;margin-top:9px}
+.green{color:var(--green)}
+.layout{display:grid;grid-template-columns:1.5fr 1fr;gap:15px}
+.toolbar{display:flex;gap:9px;margin-bottom:14px;flex-wrap:wrap}
+.toolbar>*{flex:1;min-width:130px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:12px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted)}
+.table-wrap{overflow-x:auto}
+.status{padding:5px 8px;border-radius:20px;font-size:11px;background:#26332d}
+.status.Won{color:var(--green);background:#153b2b}
+.status.Lost{color:#ff8585;background:#402323}
+.status.Pending{color:#f5c75e;background:#40361c}
+.actions{display:flex;gap:5px}.actions button{padding:7px 9px;font-size:11px}
+.empty{text-align:center;color:var(--muted);padding:25px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.field.full{grid-column:1/-1}
+.modal{display:none;position:fixed;inset:0;background:#000b;z-index:10;align-items:center;justify-content:center;padding:15px}
+.modal.open{display:flex}
+.modal-box{width:100%;max-width:550px;max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);padding:23px;border-radius:16px}
+.modal-head,.modal-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:18px}
+.modal-actions{justify-content:flex-end;margin-top:18px}
+.follow-item{padding:12px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.small{font-size:11px;color:var(--muted)}
+@media(max-width:800px){.stats{grid-template-columns:1fr 1fr}.layout{grid-template-columns:1fr}}
+@media(max-width:520px){.wrap{padding:20px 12px}.card{padding:12px}.stat-value{font-size:20px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}header{padding:0 12px}}
+</style>
+</head>
+<body>
+
+<section class="auth" id="authScreen">
+<div class="logo">Follow<span>Up</span></div>
+<p class="sub">Ton espace de gestion client. Connecte-toi ou crée ton compte.</p>
+<form id="authForm">
+<div><label>Adresse courriel</label><input id="authEmail" type="email" required></div>
+<div><label>Mot de passe</label><input id="authPassword" type="password" minlength="6" required></div>
+<button id="authSubmit" type="submit">Se connecter</button>
+</form>
+<p class="message" id="authMessage"></p>
+<p class="sub"><span id="toggleText">Pas encore de compte ?</span> <a href="#" id="toggleAuth" style="color:var(--green)">Créer un compte</a></p>
+</section>
+
+<div id="app">
+<header>
+<div class="logo">Follow<span>Up</span> <span class="small">5.0</span></div>
+<div style="display:flex;gap:8px;align-items:center">
+<select id="language" style="width:auto"><option value="fr">FR</option><option value="en">EN</option></select>
+<select id="currency" style="width:auto"><option value="CAD">CAD</option><option value="USD">USD</option><option value="EUR">EUR</option></select>
+<button class="secondary" id="logoutBtn">Déconnexion</button>
+</div>
+</header>
+
+<main class="wrap">
+<div class="topline">
+<div><h1 id="welcome">Tableau de bord</h1><div class="sub">Ton activité en un coup d'œil.</div></div>
+<button id="addBtn">+ Ajouter un client</button>
+</div>
+<section class="stats">
+<div class="card"><div class="stat-label">Clients</div><div class="stat-value" id="totalClients">0</div></div>
+<div class="card"><div class="stat-label">Revenus potentiels</div><div class="stat-value green" id="potential">$0</div></div>
+<div class="card"><div class="stat-label">Revenus gagnés</div><div class="stat-value" id="wonRevenue">$0</div></div>
+<div class="card"><div class="stat-label">Taux de conversion</div><div class="stat-value" id="conversion">0%</div></div>
+</section>
+
+<section class="layout">
+<div class="panel">
+<h2>Gestion des clients</h2>
+<div class="toolbar">
+<input id="search" placeholder="Rechercher un client...">
+<select id="filter"><option value="All">Tous les statuts</option><option value="Pending">En attente</option><option value="Won">Gagné</option><option value="Lost">Perdu</option></select>
+</div>
+<div class="table-wrap"><table>
+<thead><tr><th>Client</th><th>Valeur</th><th>Statut</th><th>Suivi</th><th>Actions</th></tr></thead>
+<tbody id="clientRows"></tbody>
+</table></div>
+<div class="empty" id="emptyState">Aucun client pour le moment.</div>
+<button class="secondary" id="exportBtn">Exporter CSV</button>
+</div>
+<div class="panel">
+<h2>Prochains suivis</h2><div id="followList" class="empty">Aucun suivi prévu.</div>
+<div style="border-top:1px solid var(--line);margin-top:20px;padding-top:18px">
+<h2>Analyse</h2>
+<div class="follow-item"><span>En attente</span><strong id="pendingCount">0</strong></div>
+<div class="follow-item"><span>Gagnés</span><strong id="wonCount">0</strong></div>
+<div class="follow-item"><span>Perdus</span><strong id="lostCount">0</strong></div>
+</div>
+</div>
+</section>
+<p class="small">Données synchronisées avec ton compte Supabase.</p>
+</main>
+</div>
+
+<div class="modal" id="clientModal">
+<div class="modal-box">
+<div class="modal-head"><h2 id="modalTitle">Ajouter un client</h2><button class="secondary" id="closeModal">✕</button></div>
+<form id="clientForm">
+<input type="hidden" id="clientId">
+<div class="form-grid">
+<div class="field"><label>Nom *</label><input id="name" required maxlength="100"></div>
+<div class="field"><label>Courriel</label><input id="email" type="email"></div>
+<div class="field"><label>Entreprise</label><input id="company"></div>
+<div class="field"><label>Téléphone</label><input id="phone"></div>
+<div class="field"><label>Valeur ($)</label><input id="value" type="number" min="0" step="0.01" value="0"></div>
+<div class="field"><label>Statut</label><select id="status"><option value="Pending">En attente</option><option value="Won">Gagné</option><option value="Lost">Perdu</option></select></div>
+<div class="field full"><label>Date du prochain suivi</label><input id="followupDate" type="date"></div>
+<div class="field full"><label>Notes</label><textarea id="notes"></textarea></div>
+</div>
+<div class="modal-actions"><button type="button" class="secondary" id="cancelModal">Annuler</button><button id="saveBtn" type="submit">Enregistrer</button></div>
+<p class="message" id="formMessage"></p>
+</form>
+</div>
+</div>
+
+<script>
+const SUPABASE_URL="https://pjljgcdudlvxxvnpvxat.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_o5n6XffaG0jOa8dVQC4-Wg_JFucC440";
+
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+const $=id=>document.getElementById(id);
+let currentUser=null,clients=[],isSignup=false;
+let language=localStorage.getItem("fu_language")||"fr";
+let currency=localStorage.getItem("fu_currency")||"CAD";
+
+function message(id,text,error=false){
+$(id).textContent=text;
+$(id).style.color=error?"#ff8585":"#31d58a";
+}
+
+$("toggleAuth").onclick=e=>{
+e.preventDefault();isSignup=!isSignup;
+$("authSubmit").textContent=isSignup?"Créer un compte":"Se connecter";
+$("toggleText").textContent=isSignup?"Déjà un compte ?":"Pas encore de compte ?";
+$("toggleAuth").textContent=isSignup?"Se connecter":"Créer un compte";
+message("authMessage","");
+};
+
+$("authForm").onsubmit=async e=>{
+e.preventDefault();
+const email=$("authEmail").value.trim();
+const password=$("authPassword").value;
+$("authSubmit").disabled=true;
+message("authMessage","Connexion...");
+try{
+const result=isSignup
+?await db.auth.signUp({email,password})
+:await db.auth.signInWithPassword({email,password});
+if(result.error)throw result.error;
+if(isSignup&&!result.data.session){
+message("authMessage","Compte créé ! Vérifie ton courriel pour confirmer ton adresse.");
+}else if(result.data.session){
+await enterApp(result.data.user);
+}
+}catch(err){message("authMessage",err.message,true);}
+finally{$("authSubmit").disabled=false;}
+};
+
+db.auth.onAuthStateChange((event,session)=>{
+if(session?.user&&$("app").dataset.loaded!=="yes")enterApp(session.user);
+if(!session){
+currentUser=null;clients=[];
+$("app").style.display="none";$("app").dataset.loaded="";
+$("authScreen").style.display="block";
+}
+});
+
+async function enterApp(user){
+if($("app").dataset.loaded==="yes")return;
+currentUser=user;
+$("authScreen").style.display="none";
+$("app").style.display="block";
+$("app").dataset.loaded="yes";
+$("language").value=language;
+$("currency").value=currency;
+await loadClients();
+}
+
+$("logoutBtn").onclick=async()=>{await db.auth.signOut();};
+
+async function loadClients(){
+$("emptyState").textContent="Chargement...";
+const {data,error}=await db.from("clients").select("*").order("created_at",{ascending:false});
+if(error){$("emptyState").textContent=error.message;return;}
+clients=data||[];
+render();
+}
+
+function money(value){
+return new Intl.NumberFormat(language==="fr"?"fr-CA":"en-CA",{style:"currency",currency}).format(Number(value)||0);
+}
+
+function render(){
+const query=$("search").value.toLowerCase().trim();
+const filter=$("filter").value;
+const shown=clients.filter(c=>
+[c.name,c.email,c.company,c.phone].join(" ").toLowerCase().includes(query)&&
+(filter==="All"||c.status===filter)
+);
+$("clientRows").innerHTML="";
+$("emptyState").style.display=shown.length?"none":"block";
+shown.forEach(c=>{
+const tr=document.createElement("tr");
+const td=document.createElement("td");
+const strong=document.createElement("strong");strong.textContent=c.name;
+td.append(strong);
+if(c.company){const small=document.createElement("div");small.className="small";small.textContent=c.company;td.append(small);}
+const value=document.createElement("td");value.textContent=money(c.value);
+const status=document.createElement("td");const badge=document.createElement("span");badge.className="status "+c.status;badge.textContent=c.status;status.append(badge);
+const date=document.createElement("td");date.textContent=c.followup_date||"—";
+const actions=document.createElement("td");const wrap=document.createElement("div");wrap.className="actions";
+const edit=document.createElement("button");edit.className="secondary";edit.textContent="✎";edit.onclick=()=>openEdit(c);
+const del=document.createElement("button");del.className="danger";del.textContent="×";del.onclick=()=>deleteClient(c.id);
+wrap.append(edit,del);actions.append(wrap);
+tr.append(td,value,status,date,actions);$("clientRows").append(tr);
+});
+
+const won=clients.filter(c=>c.status==="Won");
+const pending=clients.filter(c=>c.status==="Pending");
+const lost=clients.filter(c=>c.status==="Lost");
+const potential=pending.reduce((s,c)=>s+(Number(c.value)||0),0);
+const revenue=won.reduce((s,c)=>s+(Number(c.value)||0),0);
+const closed=won.length+lost.length;
+$("totalClients").textContent=clients.length;
+$("potential").textContent=money(potential);
+$("wonRevenue").textContent=money(revenue);
+$("conversion").textContent=(closed?Math.round(won.length/closed*100):0)+"%";
+$("pendingCount").textContent=pending.length;
+$("wonCount").textContent=won.length;
+$("lostCount").textContent=lost.length;
+
+const upcoming=clients.filter(c=>c.followup_date&&c.status==="Pending").sort((a,b)=>a.followup_date.localeCompare(b.followup_date));
+$("followList").innerHTML="";
+if(!upcoming.length){$("followList").textContent="Aucun suivi prévu.";}
+upcoming.slice(0,8).forEach(c=>{
+const item=document.createElement("div");item.className="follow-item";
+const name=document.createElement("strong");name.textContent=c.name;
+const date=document.createElement("span");date.textContent=c.followup_date;
+item.append(name,date);$("followList").append(item);
+});
+}
+
+function openModal(){
+$("clientForm").reset();$("clientId").value="";$("value").value=0;
+$("modalTitle").textContent="Ajouter un client";message("formMessage","");
+$("clientModal").classList.add("open");
+}
+function openEdit(c){
+$("clientId").value=c.id;
+$("name").value=c.name||"";$("email").value=c.email||"";
+$("company").value=c.company||"";$("phone").value=c.phone||"";
+$("value").value=c.value??0;$("status").value=c.status||"Pending";
+$("followupDate").value=c.followup_date||"";$("notes").value=c.notes||"";
+$("modalTitle").textContent="Modifier le client";
+$("clientModal").classList.add("open");
+}
+function closeModal(){$("clientModal").classList.remove("open");}
+$("addBtn").onclick=openModal;
+$("closeModal").onclick=closeModal;
+$("cancelModal").onclick=closeModal;
+$("clientModal").onclick=e=>{if(e.target===$("clientModal"))closeModal();};
+
+$("clientForm").onsubmit=async e=>{
+e.preventDefault();
+const id=$("clientId").value;
+const record={
+user_id:currentUser.id,
+name:$("name").value.trim(),
+email:$("email").value.trim()||null,
+company:$("company").value.trim()||null,
+phone:$("phone").value.trim()||null,
+value:Math.max(0,Number($("value").value)||0),
+status:$("status").value,
+followup_date:$("followupDate").value||null,
+notes:$("notes").value.trim()||null
+};
+$("saveBtn").disabled=true;
+message("formMessage","Enregistrement...");
+try{
+const result=id
+?await db.from("clients").update(record).eq("id",id).eq("user_id",currentUser.id)
+:await db.from("clients").insert(record);
+if(result.error)throw result.error;
+closeModal();await loadClients();
+}catch(err){message("formMessage",err.message,true);}
+finally{$("saveBtn").disabled=false;}
+};
+
+async function deleteClient(id){
+if(!confirm("Supprimer ce client ?"))return;
+const {error}=await db.from("clients").delete().eq("id",id).eq("user_id",currentUser.id);
+if(error){alert(error.message);return;}
+await loadClients();
+}
+
+$("search").oninput=render;
+$("filter").onchange=render;
+$("language").onchange=()=>{
+language=$("language").value;localStorage.setItem("fu_language",language);render();
+};
+$("currency").onchange=()=>{
+currency=$("currency").value;localStorage.setItem("fu_currency",currency);render();
+};
+
+$("exportBtn").onclick=()=>{
+const headers=["name","email","company","phone","value","status","followup_date","notes"];
+const rows=clients.map(c=>headers.map(h=>c[h]??""));
+const csv=[headers,...rows].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
+const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});
+const url=URL.createObjectURL(blob);
+const a=document.createElement("a");a.href=url;a.download="followup-clients.csv";a.click();
+URL.revokeObjectURL(url);
+};
+
+$("language").value=language;
+$("currency").value=currency;
+</script>
+</body>
+</html>
